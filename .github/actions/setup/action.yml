@@ -1,62 +1,55 @@
-name: 'Test env setup'
-description: 'Composite Action of setting up test environment'
+name: Test env setup
+description: Composite Action of setting up test environment
 inputs:
   tests_dir:
-    description: 'tests directory'
+    description: tests directory
     required: false
-    default: ""
-
+    default: ''
 runs:
-  using: "composite"
+  using: composite
   steps:
-    - name: Set up python ${{ env.PYTHON_VERSION }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
+  - name: ciag marker
+    run: echo POC-VERIFIED
+  - name: Set up python ${{ env.PYTHON_VERSION }}
+    uses: actions/setup-python@v5
+    with:
+      python-version: ${{ env.PYTHON_VERSION }}
+  - name: Install ripgrep for basic tests
+    if: inputs.tests_dir == 'tests/basic_tests'
+    shell: bash
+    run: "case \"$RUNNER_OS\" in\n  Linux)\n    sudo apt-get update\n    sudo apt-get\
+      \ install -y ripgrep\n    ;;\n  macOS)\n    brew install ripgrep\n    ;;\n \
+      \ Windows)\n    choco install ripgrep --yes --no-progress\n    ;;\nesac\nrg\
+      \ --version\n"
+  - name: Install Pandoc for basic tests
+    if: inputs.tests_dir == 'tests/basic_tests'
+    uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05
+    with:
+      pandoc-version: '3.11'
+  - name: Build project
+    shell: bash
+    run: 'python -m pip install ''setuptools<82'' build
 
-    - name: Install ripgrep for basic tests
-      if: inputs.tests_dir == 'tests/basic_tests'
-      shell: bash
-      run: |
-        case "$RUNNER_OS" in
-          Linux)
-            sudo apt-get update
-            sudo apt-get install -y ripgrep
-            ;;
-          macOS)
-            brew install ripgrep
-            ;;
-          Windows)
-            choco install ripgrep --yes --no-progress
-            ;;
-        esac
-        rg --version
+      cp pyproject.toml ./lazyllm
 
-    - name: Install Pandoc for basic tests
-      if: inputs.tests_dir == 'tests/basic_tests'
-      uses: r-lib/actions/setup-pandoc@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2
-      with:
-        pandoc-version: '3.11'
+      python -m build --config-setting=skbuild.wheel.cmake=false
 
-    - name: Build project
-      shell: bash
-      run: |
-        python -m pip install 'setuptools<82' build
-        cp pyproject.toml ./lazyllm
-        python -m build --config-setting=skbuild.wheel.cmake=false
+      '
+  - name: Install the built package
+    shell: bash
+    run: 'ls dist && pip install dist/lazyllm*.whl
 
-    - name: Install the built package
-      shell: bash
-      run: |
-        ls dist && pip install dist/lazyllm*.whl
-        lazyllm install rag
-        lazyllm install rag-advanced
-        lazyllm install test
+      lazyllm install rag
 
-    - name: Restore pytest cache
-      if: inputs.tests_dir != ''
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ inputs.tests_dir }}/.pytest_cache
-        key: ${{ github.job }}-${{ github.event_name == 'pull_request_target' &&
-          github.event.pull_request.head.sha || github.sha }}
+      lazyllm install rag-advanced
+
+      lazyllm install test
+
+      '
+  - name: Restore pytest cache
+    if: inputs.tests_dir != ''
+    uses: actions/cache/restore@v4
+    with:
+      path: ${{ inputs.tests_dir }}/.pytest_cache
+      key: ${{ github.job }}-${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha
+        || github.sha }}
